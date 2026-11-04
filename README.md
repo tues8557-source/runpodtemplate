@@ -1,10 +1,10 @@
 # ComfyUI RunPod 커스텀 이미지
 
 ## 포함된 것
-- CUDA 13.0 + PyTorch(cu130), comfy-kitchen[cublas] (Blackwell에서 NVFP4 가속)
+- CUDA 13.2 + PyTorch 2.15(cu132), comfy-kitchen[cublas] (Blackwell에서 NVFP4 가속)
 - SageAttention 2 (A100 / RTX 4090 / RTX 5090·PRO 4500 대상으로 빌드)
 - ComfyUI 최신 + ComfyUI-Manager(공식 pip 버전, `--enable-manager`)
-- 커스텀 노드: ComfyUI-RunpodDirect, Civicomfy
+- 커스텀 노드: `files/custom_nodes.txt` 목록 (ComfyUI-RunpodDirect, Civicomfy, ComfyUI-GGUF)
 - JupyterLab(bash 터미널, 경로 표시), Hugging Face CLI(`hf`)
 - 도구: ffmpeg, aria2, git-lfs, tmux, htop, nvtop
 
@@ -28,7 +28,7 @@
   - `COMFY_DATA_DIR`: 모델이 들어있는 폴더의 상위 경로 (기본 `/workspace/runpod-slim/ComfyUI`)
   - `COMFYUI_ARGS`: ComfyUI 추가 실행 옵션 (선택)
   - `COMFYUI_SAGE_ATTENTION`: `1`(기본) 켬 / `0` 끔 — 4090 + Qwen Edit처럼 이미지가 검게 나올 때 `0`
-- Pod 배포 시 CUDA 버전 필터를 13.0 이상으로 설정
+- Pod 배포 시 CUDA 버전 필터를 13.2 이상으로 설정
 
 ## 3. 폴더 구조
 - 코드와 파이썬 환경: `/opt/ComfyUI`, `/opt/venv` (컨테이너 디스크, 빠름)
@@ -40,8 +40,8 @@
 - 터미널: `python -c "import torch, sageattention; print(torch.__version__)"`
 
 ## 참고
-- 매니저로 설치한 커스텀 노드는 Pod를 끄면 사라집니다. 계속 쓸 노드는 Dockerfile의
-  커스텀 노드 부분에 `git clone` 줄을 추가하고 다시 빌드하세요.
+- 매니저로 설치한 커스텀 노드는 Pod를 끄면 사라집니다. 계속 쓸 노드는
+  `files/custom_nodes.txt`에 주소를 추가하고 다시 빌드하세요.
 - 특정 모델에서 결과가 검게 나오는 등 이상하면 SageAttention이 원인일 수 있습니다.
   Pod를 끄지 않고 Jupyter 터미널에서 바로 바꿀 수 있습니다.
   - `comfy-sage off` : 끄고 ComfyUI 재시작 (몇 초 뒤 브라우저 새로고침)

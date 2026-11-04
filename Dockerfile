@@ -1,15 +1,17 @@
 # syntax=docker/dockerfile:1
-# ComfyUI for RunPod — CUDA 13.0 / PyTorch cu130 / comfy-kitchen[cublas] / SageAttention
+# ComfyUI for RunPod — CUDA 13.2 / PyTorch 2.15 (cu132) / comfy-kitchen[cublas] / SageAttention
 # 대상 GPU: A100(8.0), RTX 4090(8.9), RTX 5090·RTX PRO 4500(12.0)
 #
 # 레이어는 "잘 안 바뀌는 것 → 자주 바뀌는 것" 순서로 나눠져 있습니다.
 # 빌드 캐시 덕분에 시스템 패키지·PyTorch·SageAttention 레이어는 다시 빌드해도 그대로 재사용되고,
 # RunPod 서버가 예전 버전을 받아둔 적이 있다면 바뀐 레이어만 새로 받습니다.
 
-ARG CUDA_VERSION=13.0.0
+ARG CUDA_VERSION=13.2.1
 ARG UBUNTU=ubuntu24.04
 # PyTorch 버전 고정 (SageAttention 휠과 반드시 같아야 함). 올릴 때는 이 값만 바꾸면 됨
-ARG TORCH_VERSION=2.14.1
+ARG TORCH_VERSION=2.15.0
+# PyTorch 휠의 CUDA 빌드. CUDA_VERSION과 메이저.마이너를 맞출 것
+ARG TORCH_CUDA=cu132
 
 ############################################################
 # 1단계: SageAttention 휠만 만드는 빌드 전용 단계 (최종 이미지에는 휠 파일만 들어감)
@@ -17,6 +19,7 @@ ARG TORCH_VERSION=2.14.1
 FROM nvidia/cuda:${CUDA_VERSION}-devel-${UBUNTU} AS sage-builder
 
 ARG TORCH_VERSION
+ARG TORCH_CUDA
 ARG TORCH_CUDA_ARCH_LIST="8.0;8.9;12.0"
 ARG MAX_JOBS=2
 
@@ -32,7 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN python3.12 -m venv /opt/venv \
     && pip install --upgrade pip uv wheel setuptools packaging ninja \
-    && uv pip install "torch==${TORCH_VERSION}" --index-url https://download.pytorch.org/whl/cu130
+    && uv pip install "torch==${TORCH_VERSION}" --index-url https://download.pytorch.org/whl/${TORCH_CUDA}
 
 ENV TORCH_CUDA_ARCH_LIST=${TORCH_CUDA_ARCH_LIST} \
     MAX_JOBS=${MAX_JOBS} \
@@ -55,6 +58,7 @@ RUN mkdir -p /wheels \
 FROM nvidia/cuda:${CUDA_VERSION}-runtime-${UBUNTU}
 
 ARG TORCH_VERSION
+ARG TORCH_CUDA
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
@@ -80,7 +84,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN python3.12 -m venv /opt/venv \
     && pip install --upgrade pip uv \
     && uv pip install "torch==${TORCH_VERSION}" torchvision torchaudio \
-         --index-url https://download.pytorch.org/whl/cu130 \
+         --index-url https://download.pytorch.org/whl/${TORCH_CUDA} \
     && uv pip freeze | grep -E '^(torch|torchvision|torchaudio)==' > /opt/constraints.txt \
     && cat /opt/constraints.txt
 
