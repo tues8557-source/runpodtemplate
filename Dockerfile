@@ -106,11 +106,14 @@ ARG CACHE_BUST=0
 ARG COMFYUI_REF=master
 
 # [레이어 5] ComfyUI 최신 + 매니저(pip 버전) + comfy-kitchen cuBLAS 버전
+#   comfy-kitchen은 ComfyUI requirements.txt가 고정한 버전에 맞춰 cuBLAS 확장을 설치
 RUN echo "build ${CACHE_BUST}" \
     && git clone --depth 1 --branch ${COMFYUI_REF} https://github.com/Comfy-Org/ComfyUI.git /opt/ComfyUI \
     && cd /opt/ComfyUI \
     && uv pip install -c /opt/constraints.txt -r requirements.txt -r manager_requirements.txt \
-    && uv pip install -c /opt/constraints.txt "comfy-kitchen[cublas]"
+    && KITCHEN_VER="$(grep -E '^comfy-kitchen==' requirements.txt | cut -d= -f3)" \
+    && uv pip install -c /opt/constraints.txt "comfy-kitchen[cublas]${KITCHEN_VER:+==$KITCHEN_VER}" \
+    && echo "ComfyUI $(git describe --tags --always 2>/dev/null) / comfy-kitchen ${KITCHEN_VER:-latest}"
 
 # [레이어 6] 커스텀 노드 — files/custom_nodes.txt 목록대로 설치
 COPY files/custom_nodes.txt files/install_nodes.sh /tmp/nodes/
@@ -120,8 +123,11 @@ RUN bash /tmp/nodes/install_nodes.sh /tmp/nodes/custom_nodes.txt && rm -rf /tmp/
 COPY files/start.sh /start.sh
 COPY files/jupyter_server_config.py /root/.jupyter/jupyter_server_config.py
 COPY files/bashrc_extra /tmp/bashrc_extra
-COPY files/comfy-sage /usr/local/bin/comfy-sage
-RUN chmod +x /start.sh /usr/local/bin/comfy-sage \
+COPY files/comfy-sage files/comfy-storage files/comfy-move-models /usr/local/bin/
+# rsync: 네트워크 볼륨 → 글로벌 볼륨 모델 복사용 (아래 레이어에 둬서 위쪽 빌드 캐시는 그대로 사용)
+RUN apt-get update && apt-get install -y --no-install-recommends rsync \
+    && rm -rf /var/lib/apt/lists/*
+RUN chmod +x /start.sh /usr/local/bin/comfy-sage /usr/local/bin/comfy-storage /usr/local/bin/comfy-move-models \
     && ln -sf /usr/local/bin/comfy-sage /usr/local/bin/comfy-restart \
     && cat /tmp/bashrc_extra >> /root/.bashrc && rm /tmp/bashrc_extra
 
