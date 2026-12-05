@@ -24,7 +24,25 @@ if [ "${1:-}" = "--dry" ]; then
     rsync "${OPTS[@]}" --dry-run --itemize-changes "$SRC/" "$DST/"
     exit 0
 fi
-rsync "${OPTS[@]}" "$SRC/" "$DST/"
+# 글로벌 볼륨은 chmod를 지원하지 않아 rsync가 "failed to set permissions" 오류(종료 코드 23)를 냄.
+# 파일 내용은 정상 복사되므로 이 오류만 있으면 성공으로 처리하고, 다른 오류는 그대로 보여줌
+ERR="$(mktemp)"
+set +e
+rsync "${OPTS[@]}" "$SRC/" "$DST/" 2>"$ERR"
+rc=$?
+set -e
+OTHER="$(grep -v -E 'failed to set permissions|some files/attrs were not transferred' "$ERR" || true)"
+PERM_COUNT="$(grep -c 'failed to set permissions' "$ERR" || true)"
+rm -f "$ERR"
+if [ "$rc" -eq 23 ] && [ -z "$OTHER" ]; then
+    rc=0
+fi
+[ -n "$OTHER" ] && echo "$OTHER" >&2
+[ "${PERM_COUNT:-0}" -gt 0 ] && echo "(권한 설정 경고 ${PERM_COUNT}건은 글로벌 볼륨 특성이라 무시해도 됩니다)"
+if [ "$rc" -ne 0 ]; then
+    echo "복사 중 오류가 있었습니다 (rsync 종료 코드 $rc). 다시 실행하면 남은 파일만 이어서 복사합니다." >&2
+    exit "$rc"
+fi
 
 echo
 echo "복사 완료. ComfyUI에서 모델이 잘 보이는지 확인한 뒤:"
